@@ -180,11 +180,11 @@ class ExportManager:
         value: float | str | None,
         mode: str,
         lines_count: int,
-    ) -> None:
-        """Record an export event in the audit log."""
+    ) -> AuditLogEntry | None:
+        """Record an export event in the audit log and return the entry."""
         ec = self.entity_configs.get(entity_id)
         if ec is None:
-            return
+            return None
         entry = AuditLogEntry(
             timestamp=time.time(),
             entity_id=entity_id,
@@ -194,7 +194,7 @@ class ExportManager:
             lines_count=lines_count,
         )
         self._audit_log.append(entry)
-        self._last_exports[entity_id] = entry
+        return entry
 
     def get_audit_log(self, limit: int = 50) -> list[dict[str, Any]]:
         """Return recent audit log entries as dicts, newest first."""
@@ -280,6 +280,7 @@ class ExportManager:
             }
             now_ns = int(time.time() * 1e9)
             lines: list[str] = []
+            recorded: list[AuditLogEntry] = []
             for eid in entity_ids:
                 state = self.hass.states.get(eid)
                 if state is None:
@@ -287,10 +288,16 @@ class ExportManager:
                 entity_lines = self._format_state_lines(eid, state, timestamp_ns=now_ns)
                 if entity_lines:
                     value = _process_state(state.state)
-                    self._record_audit_entry(eid, value, "batch", len(entity_lines))
+                    entry = self._record_audit_entry(
+                        eid, value, "batch", len(entity_lines)
+                    )
+                    if entry is not None:
+                        recorded.append(entry)
                 lines.extend(entity_lines)
-            if lines:
-                await self.writer.write_batch(lines)
+            # Only count values as exported once Victoria Metrics accepted them.
+            if lines and await self.writer.write_batch(lines):
+                for entry in recorded:
+                    self._last_exports[entry.entity_id] = entry
 
         return _flush
 
