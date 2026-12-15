@@ -172,7 +172,7 @@ class ExportManager:
         self._audit_log: deque[AuditLogEntry] = deque(maxlen=100)
         # Last exported primary value per entity, kept apart from the audit
         # log so it survives the ring buffer rolling over.
-        self._last_exports: dict[str, tuple[float | str | None, float]] = {}
+        self._last_exports: dict[str, AuditLogEntry] = {}
 
     def _record_audit_entry(
         self,
@@ -185,18 +185,16 @@ class ExportManager:
         ec = self.entity_configs.get(entity_id)
         if ec is None:
             return
-        now = time.time()
-        self._last_exports[entity_id] = (value, now)
-        self._audit_log.append(
-            AuditLogEntry(
-                timestamp=now,
-                entity_id=entity_id,
-                metric_name=ec.metric_name,
-                value=value,
-                mode=mode,
-                lines_count=lines_count,
-            )
+        entry = AuditLogEntry(
+            timestamp=time.time(),
+            entity_id=entity_id,
+            metric_name=ec.metric_name,
+            value=value,
+            mode=mode,
+            lines_count=lines_count,
         )
+        self._audit_log.append(entry)
+        self._last_exports[entity_id] = entry
 
     def get_audit_log(self, limit: int = 50) -> list[dict[str, Any]]:
         """Return recent audit log entries as dicts, newest first."""
@@ -204,11 +202,12 @@ class ExportManager:
         entries.reverse()
         return [asdict(e) for e in entries[:limit]]
 
-    def get_last_export(
-        self, entity_id: str
-    ) -> tuple[float | str | None, float] | None:
-        """Return (value, timestamp) of the last export for an entity, if any."""
-        return self._last_exports.get(entity_id)
+    def get_last_exports(self) -> dict[str, dict[str, Any]]:
+        """Return the last export per entity as {entity_id: {value, timestamp}}."""
+        return {
+            eid: {"value": e.value, "timestamp": e.timestamp}
+            for eid, e in self._last_exports.items()
+        }
 
     def _format_state_lines(
         self, entity_id: str, state: State, *, timestamp_ns: int | None = None

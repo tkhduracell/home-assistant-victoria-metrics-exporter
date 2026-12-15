@@ -482,6 +482,16 @@ const STYLES = `
   }
 `;
 
+function formatTime(tsSeconds) {
+  return new Date(tsSeconds * 1000).toLocaleTimeString([], {
+    hour: "2-digit", minute: "2-digit", second: "2-digit",
+  });
+}
+
+function formatValue(value, unit) {
+  return String(value) + (unit ? " " + unit : "");
+}
+
 function escapeHtml(text) {
   const div = document.createElement("div");
   div.textContent = text;
@@ -504,6 +514,7 @@ class VictoriaMetricsPanel extends HTMLElement {
     this._searchQuery = "";
     this._configLoadPending = false;
     this._auditEntries = [];
+    this._lastExports = {};
     this._auditTimer = null;
   }
 
@@ -532,10 +543,7 @@ class VictoriaMetricsPanel extends HTMLElement {
     }
     this._updateIfChanged();
     this._loadAuditLog();
-    this._auditTimer = setInterval(() => {
-      this._loadAuditLog();
-      this._loadConfig();
-    }, 10000);
+    this._auditTimer = setInterval(() => { this._loadAuditLog(); }, 10000);
   }
 
   disconnectedCallback() {
@@ -651,11 +659,13 @@ class VictoriaMetricsPanel extends HTMLElement {
       var result = await this._hass.connection.sendMessagePromise({
         type: "victoria_metrics/get_config",
       });
+      var newEntities = result.entities.map(function (e) { return e.entity_id; });
+      var changed = JSON.stringify(newEntities) !== JSON.stringify(this._configEntities);
       this._config = result;
-      this._configEntities = result.entities.map(function (e) { return e.entity_id; });
-      // Rows carry the last exported value, so re-check on every load;
-      // _updateIfChanged only re-renders when the row data differs.
-      this._updateIfChanged();
+      this._configEntities = newEntities;
+      if (changed) {
+        this._updateIfChanged();
+      }
     } catch (_err) {
       // Config entry may not exist yet
     }
@@ -682,9 +692,6 @@ class VictoriaMetricsPanel extends HTMLElement {
         metricName: metricName,
         metricNameOverride: item.metric_name_override || "",
         batchInterval: batchInterval,
-        lastValue: item.last_value,
-        lastExport: item.last_export,
-        unit: sourceState ? sourceState.attributes.unit_of_measurement || "" : "",
       });
     }
 
@@ -696,52 +703,12 @@ class VictoriaMetricsPanel extends HTMLElement {
     if (!this._initialized || !this._hass) return;
 
     const rows = this._getExportData();
-    // The last exported value changes on every export, so it is left out of
-    // the structural comparison and patched in place. A full re-render would
-    // discard an inline metric-name or interval edit in progress.
-    const dataJson = JSON.stringify(rows.map(function (r) {
-      return Object.assign({}, r, { lastValue: undefined, lastExport: undefined });
-    }));
+    const dataJson = JSON.stringify(rows);
 
-    if (dataJson === this._lastDataJson) {
-      this._updateLastCells(rows);
-      return;
-    }
+    if (dataJson === this._lastDataJson) return;
     this._lastDataJson = dataJson;
 
     this._renderData(rows);
-  }
-
-  _lastCellHtml(r) {
-    if (r.lastExport == null) {
-      return '<span class="last-value-none" title="Not exported since Home Assistant started">—</span>';
-    }
-    const when = new Date(r.lastExport * 1000);
-    const valueText = r.lastValue == null
-      ? "—"
-      : String(r.lastValue) + (r.unit && typeof r.lastValue === "number" ? " " + r.unit : "");
-    return (
-      escapeHtml(valueText) +
-      '<span class="last-value-time" title="' + escapeHtml(when.toLocaleString()) + '">' +
-        escapeHtml(when.toLocaleTimeString()) +
-      "</span>"
-    );
-  }
-
-  _updateLastCells(rows) {
-    if (!this._cardEl) return;
-    const cells = {};
-    this._cardEl.querySelectorAll("td.last-value").forEach(function (td) {
-      cells[td.getAttribute("data-entity")] = td;
-    });
-    for (const r of rows) {
-      const td = cells[r.sourceEntity];
-      if (!td) continue;
-      const key = String(r.lastExport) + "|" + String(r.lastValue) + "|" + r.unit;
-      if (td.getAttribute("data-key") === key) continue;
-      td.setAttribute("data-key", key);
-      td.innerHTML = this._lastCellHtml(r);
-    }
   }
 
   _renderData(rows) {
@@ -805,7 +772,7 @@ class VictoriaMetricsPanel extends HTMLElement {
           '</div>' +
         "</td>" +
         '<td class="last-value" data-entity="' + escapeHtml(r.sourceEntity) + '">' +
-          this._lastCellHtml(r) +
+          this._lastCellHtml(r.sourceEntity) +
         "</td>" +
         "<td>" + intervalCell + "</td>" +
         "<td>" +
@@ -893,6 +860,35 @@ class VictoriaMetricsPanel extends HTMLElement {
         const entityId = link.getAttribute("data-entity");
         self._openMoreInfo(entityId);
       });
+    });
+  }
+
+  // The last exported value comes from the audit-log poll and is patched into
+  // the existing cells, so a refresh never discards an inline edit in progress.
+  _lastCellHtml(entityId) {
+    const last = this._lastExports[entityId];
+    if (!last) {
+      return '<span class="last-value-none" title="Not exported since Home Assistant started">—</span>';
+    }
+    const state = this._hass && this._hass.states[entityId];
+    const unit = state && typeof last.value === "number"
+      ? state.attributes.unit_of_measurement || ""
+      : "";
+    const valueText = last.value === null ? "—" : formatValue(last.value, unit);
+    return (
+      escapeHtml(valueText) +
+      '<span class="last-value-time" title="' +
+        escapeHtml(new Date(last.timestamp * 1000).toLocaleString()) + '">' +
+        escapeHtml(formatTime(last.timestamp)) +
+      "</span>"
+    );
+  }
+
+  _updateLastCells() {
+    if (!this._cardEl) return;
+    const self = this;
+    this._cardEl.querySelectorAll("td.last-value").forEach(function (td) {
+      td.innerHTML = self._lastCellHtml(td.getAttribute("data-entity"));
     });
   }
 
@@ -1097,7 +1093,9 @@ class VictoriaMetricsPanel extends HTMLElement {
         limit: 50,
       });
       this._auditEntries = result.entries || [];
+      this._lastExports = result.last_exports || {};
       this._renderAuditLog();
+      this._updateLastCells();
     } catch (_err) {
       // Audit log is non-critical
     }
@@ -1123,8 +1121,7 @@ class VictoriaMetricsPanel extends HTMLElement {
     var html = "";
     for (var i = 0; i < entries.length; i++) {
       var e = entries[i];
-      var d = new Date(e.timestamp * 1000);
-      var timeStr = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      var timeStr = formatTime(e.timestamp);
       var valueStr = e.value === null ? "skipped" : String(e.value);
       var linesInfo = e.lines_count > 1 ? " (" + e.lines_count + " lines)" : "";
 
@@ -1181,7 +1178,7 @@ class VictoriaMetricsPanel extends HTMLElement {
     let html = "";
     for (const m of matches) {
       const displayName = this._formatDisplayName(m.entityId);
-      const valueText = m.stateValue + (m.unit ? " " + m.unit : "");
+      const valueText = formatValue(m.stateValue, m.unit);
       html +=
         '<div class="dropdown-item" data-entity="' + escapeHtml(m.entityId) + '">' +
           '<div class="dropdown-item-header">' +
