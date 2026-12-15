@@ -159,7 +159,7 @@ Exports Home Assistant entity state changes to [Victoria Metrics](https://victor
 
 - **Domain:** `victoria_metrics`
 - **IoT Class:** `local_push`
-- **Version:** 1.0.0
+- **Version:** see `version` in `manifest.json`
 - **Codeowner:** @tkhduracell
 - **No external Python dependencies** (uses `aiohttp` bundled with HA)
 
@@ -328,7 +328,19 @@ The GitHub Actions workflow (`.github/workflows/ci.yml`) runs on push, PR, night
 3. **Ruff** — Linting with `ALL` rules enabled (Python 3.12, Google docstring convention)
 4. **MyPy** — Strict type checking (Python 3.12)
 
-`.github/workflows/release.yml` publishes a GitHub release when a version tag (e.g. `1.2.0`, no `v`) is pushed, after checking the tag equals `manifest.json`'s `version`.
+`.github/workflows/release.yml` publishes a GitHub release when a version tag (e.g. `1.2.0`, no `v`) is pushed, after checking the tag equals `manifest.json`'s `version` and that `CHANGELOG.md` has a section for it. That section becomes the release notes.
+
+### Versioning and changelog
+
+Every PR that changes `custom_components/victoria_metrics/` must, in the same PR:
+
+1. Bump `version` in `manifest.json` using [semver](https://semver.org/):
+   - **major** — breaking for users: removed or renamed options, entities, metrics, tags or websocket commands; changed metric names or value semantics; a higher minimum HA version; anything needing manual action after updating
+   - **minor** — new backward-compatible features (new sensors, options, panel features)
+   - **patch** — bug fixes and internal changes with no visible behaviour change
+2. Add an entry to `CHANGELOG.md` under a new `## [x.y.z] - YYYY-MM-DD` heading (Keep a Changelog groups: Added, Changed, Deprecated, Removed, Fixed, Security), with the PR number. Put anything users must do first at the top of the section, since it becomes the release notes shown in the Marketplace update dialog. Update the link references at the bottom.
+
+If several unreleased PRs stack up, bump once to the highest level needed rather than once per PR. Changes outside the integration folder (CI, docs, dev tooling) need no bump; note them under `## [Unreleased]` only if users would care.
 
 ### Home Assistant Marketplace
 
