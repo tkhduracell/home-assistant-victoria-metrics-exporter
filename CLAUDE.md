@@ -107,28 +107,26 @@ Entities are added via the `async_add_entities` callback passed to `async_setup_
 
 ---
 
-## HACS (Home Assistant Community Store)
+## Home Assistant Marketplace (formerly HACS)
 
-HACS is a custom integration that provides a UI for discovering, installing, and managing community-made integrations, themes, and frontend components. It works exclusively with public GitHub repositories.
+Since HA 2026.11, HACS is built into Home Assistant as the Marketplace (Settings > Marketplace). It installs community integrations, cards, themes and templates from public GitHub repositories. Docs: https://contributors.home-assistant.io/marketplace/
 
 ### How It Works
 
-1. HACS maintains a curated default list of repositories and allows users to add custom repos
-2. It downloads repository contents into `config/custom_components/` (for integrations)
-3. Version tracking uses GitHub releases (tag names set the version). Falls back to a 7-character commit hash if no releases exist
-4. Users restart HA after installing to load the new integration
+1. A curated catalog (the `hacs/default` repo) lists accepted repositories; users can also add any repository with **Add from link**
+2. It downloads the integration folder into `config/custom_components/`
+3. The version is the tag of the latest published GitHub release (a bare tag doesn't count) and must equal `version` in `manifest.json`
+4. A first install with a config flow loads immediately; updates and removals ask for a restart via a repair
 
-### Repository Requirements
+### Catalog Requirements
 
-To be HACS-compatible, a repository must:
-
-- Be a public GitHub repository
-- Have a descriptive README
-- Have a description in GitHub repo settings
-- Contain integration files in `custom_components/<DOMAIN>/`
-- Have only ONE integration per repository
-- Include a `hacs.json` in the repo root
-- Have a `manifest.json` with required fields: `domain`, `name`, `version`, `documentation`, `issue_tracker`, `codeowners`
+- Public repo with README, description, topics and issues enabled; one integration in `custom_components/<DOMAIN>/`
+- `hacs.json` in the root with at least `name`
+- `manifest.json` with `domain`, `name`, `version`, `documentation`, `issue_tracker`, `codeowners`; optional `categories` and `connectivity` feed the catalog filters
+- `brand/icon.png` inside the integration folder
+- At least one published release
+- Hassfest and the HACS action passing, with no `ignore` (the catalog rejects ignored checks)
+- Submit with a PR adding `owner/repo` to the `integration` list in `hacs/default`
 
 ### hacs.json
 
@@ -142,15 +140,6 @@ Located at the repository root. Minimal example:
 
 Optional fields: `content_in_root`, `zip_release`, `filename`, `hide_default_branch`, `country`, `homeassistant` (minimum HA version), `hacs` (minimum HACS version), `persistent_directory`.
 
-### User Installation Flow
-
-1. Install HACS as a custom integration and restart HA
-2. Add HACS via Settings > Devices & Services
-3. Search for an integration or add a custom repository URL
-4. Click Install — HACS downloads the repo to `custom_components/`
-5. Restart HA
-6. Configure the new integration via Settings > Devices & Services
-
 ---
 
 ## This Repository — Victoria Metrics Exporter
@@ -159,7 +148,7 @@ Exports Home Assistant entity state changes to [Victoria Metrics](https://victor
 
 - **Domain:** `victoria_metrics`
 - **IoT Class:** `local_push`
-- **Version:** 1.0.0
+- **Version:** see `version` in `manifest.json`
 - **Codeowner:** @tkhduracell
 - **No external Python dependencies** (uses `aiohttp` bundled with HA)
 
@@ -174,8 +163,8 @@ Exports Home Assistant entity state changes to [Victoria Metrics](https://victor
 │   ├── sensor.py             # Sensor entities showing metric name per export
 │   ├── switch.py             # Switch entities toggling realtime/batch per export
 │   ├── manifest.json         # Integration metadata
-│   ├── strings.json          # UI strings (config flow + options flow)
-│   └── translations/en.json  # English translations
+│   ├── brand/                # icon.png (256) + icon@2x.png (512), rendered from icon.svg
+│   └── translations/en.json  # UI strings (no strings.json: custom integrations ship finished translations)
 ├── hacs.json                 # HACS metadata
 ├── pyproject.toml            # Ruff + MyPy configuration
 └── README.md
@@ -321,12 +310,31 @@ Users toggle modes per entity via the switch entity in the HA UI.
 
 ### CI/CD
 
-The GitHub Actions workflow (`.github/workflows/ci.yml`) runs:
+The GitHub Actions workflow (`.github/workflows/ci.yml`) runs on push, PR and manually; hassfest and HACS also run nightly to catch upstream rule changes:
 
 1. **Hassfest** — Validates `manifest.json` against HA schema
-2. **HACS validation** — Checks HACS repository requirements
+2. **HACS validation** — Checks Marketplace catalog requirements
 3. **Ruff** — Linting with `ALL` rules enabled (Python 3.12, Google docstring convention)
 4. **MyPy** — Strict type checking (Python 3.12)
+5. **Version and changelog** — On PRs that touch the integration folder, fails unless `version` is above the latest release and `CHANGELOG.md` has a section for it
+
+`.github/workflows/release.yml` publishes a GitHub release when a version tag is pushed (see Releasing).
+
+### Versioning and changelog
+
+Every PR that changes `custom_components/victoria_metrics/` must, in the same PR:
+
+1. Bump `version` in `manifest.json` using [semver](https://semver.org/):
+   - **major** — breaking for users: removed or renamed options, entities, metrics, tags or websocket commands; changed metric names or value semantics; a higher minimum HA version; anything needing manual action after updating
+   - **minor** — new backward-compatible features (new sensors, options, panel features)
+   - **patch** — bug fixes and internal changes with no visible behaviour change
+2. Add an entry to `CHANGELOG.md` under a new `## x.y.z - YYYY-MM-DD` heading (Keep a Changelog groups: Added, Changed, Deprecated, Removed, Fixed, Security), with the PR number. Put anything users must do first at the top of the section, since it becomes the release notes.
+
+If several unreleased PRs stack up, bump once to the highest level needed rather than once per PR. Changes outside the integration folder (CI, docs, dev tooling) need no bump; note them under `## Unreleased` only if users would care.
+
+### Releasing
+
+After the PR with the bump is merged, push tag `<version>` (no `v`, so it equals the manifest version exactly). `release.yml` checks the tag matches the manifest and publishes a GitHub release whose body is that version's `CHANGELOG.md` section; the Marketplace shows it in the update dialog.
 
 ---
 
