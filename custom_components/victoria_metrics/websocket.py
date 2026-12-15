@@ -129,12 +129,18 @@ def handle_get_config(
         CONF_ENTITY_SETTINGS, {}
     )
 
+    entry_data = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    manager: ExportManager | None = entry_data["manager"] if entry_data else None
+
     previews: list[dict[str, Any]] = []
     for entity_id in entities:
         settings = entity_settings.get(entity_id, {})
         metric_name_override: str = settings.get("metric_name", "")
+        last = manager.get_last_export(entity_id) if manager else None
         previews.append(
             {
+                "last_value": last[0] if last else None,
+                "last_export": last[1] if last else None,
                 "entity_id": entity_id,
                 "metric_name": build_metric_name(
                     prefix, entity_id, metric_name_override or None

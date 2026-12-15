@@ -194,6 +194,17 @@ const STYLES = `
     font-size: 13px;
     color: var(--primary-color);
   }
+  .last-value {
+    white-space: nowrap;
+  }
+  .last-value-time {
+    display: block;
+    font-size: 11px;
+    color: var(--secondary-text-color);
+  }
+  .last-value-none {
+    color: var(--secondary-text-color);
+  }
   .metric-name-wrapper {
     display: flex;
     align-items: center;
@@ -521,7 +532,10 @@ class VictoriaMetricsPanel extends HTMLElement {
     }
     this._updateIfChanged();
     this._loadAuditLog();
-    this._auditTimer = setInterval(() => { this._loadAuditLog(); }, 10000);
+    this._auditTimer = setInterval(() => {
+      this._loadAuditLog();
+      this._loadConfig();
+    }, 10000);
   }
 
   disconnectedCallback() {
@@ -637,13 +651,11 @@ class VictoriaMetricsPanel extends HTMLElement {
       var result = await this._hass.connection.sendMessagePromise({
         type: "victoria_metrics/get_config",
       });
-      var newEntities = result.entities.map(function (e) { return e.entity_id; });
-      var changed = JSON.stringify(newEntities) !== JSON.stringify(this._configEntities);
       this._config = result;
-      this._configEntities = newEntities;
-      if (changed) {
-        this._updateIfChanged();
-      }
+      this._configEntities = result.entities.map(function (e) { return e.entity_id; });
+      // Rows carry the last exported value, so re-check on every load;
+      // _updateIfChanged only re-renders when the row data differs.
+      this._updateIfChanged();
     } catch (_err) {
       // Config entry may not exist yet
     }
@@ -670,6 +682,9 @@ class VictoriaMetricsPanel extends HTMLElement {
         metricName: metricName,
         metricNameOverride: item.metric_name_override || "",
         batchInterval: batchInterval,
+        lastValue: item.last_value,
+        lastExport: item.last_export,
+        unit: sourceState ? sourceState.attributes.unit_of_measurement || "" : "",
       });
     }
 
@@ -681,12 +696,52 @@ class VictoriaMetricsPanel extends HTMLElement {
     if (!this._initialized || !this._hass) return;
 
     const rows = this._getExportData();
-    const dataJson = JSON.stringify(rows);
+    // The last exported value changes on every export, so it is left out of
+    // the structural comparison and patched in place. A full re-render would
+    // discard an inline metric-name or interval edit in progress.
+    const dataJson = JSON.stringify(rows.map(function (r) {
+      return Object.assign({}, r, { lastValue: undefined, lastExport: undefined });
+    }));
 
-    if (dataJson === this._lastDataJson) return;
+    if (dataJson === this._lastDataJson) {
+      this._updateLastCells(rows);
+      return;
+    }
     this._lastDataJson = dataJson;
 
     this._renderData(rows);
+  }
+
+  _lastCellHtml(r) {
+    if (r.lastExport == null) {
+      return '<span class="last-value-none" title="Not exported since Home Assistant started">—</span>';
+    }
+    const when = new Date(r.lastExport * 1000);
+    const valueText = r.lastValue == null
+      ? "—"
+      : String(r.lastValue) + (r.unit && typeof r.lastValue === "number" ? " " + r.unit : "");
+    return (
+      escapeHtml(valueText) +
+      '<span class="last-value-time" title="' + escapeHtml(when.toLocaleString()) + '">' +
+        escapeHtml(when.toLocaleTimeString()) +
+      "</span>"
+    );
+  }
+
+  _updateLastCells(rows) {
+    if (!this._cardEl) return;
+    const cells = {};
+    this._cardEl.querySelectorAll("td.last-value").forEach(function (td) {
+      cells[td.getAttribute("data-entity")] = td;
+    });
+    for (const r of rows) {
+      const td = cells[r.sourceEntity];
+      if (!td) continue;
+      const key = String(r.lastExport) + "|" + String(r.lastValue) + "|" + r.unit;
+      if (td.getAttribute("data-key") === key) continue;
+      td.setAttribute("data-key", key);
+      td.innerHTML = this._lastCellHtml(r);
+    }
   }
 
   _renderData(rows) {
@@ -749,6 +804,9 @@ class VictoriaMetricsPanel extends HTMLElement {
             '</button>' +
           '</div>' +
         "</td>" +
+        '<td class="last-value" data-entity="' + escapeHtml(r.sourceEntity) + '">' +
+          this._lastCellHtml(r) +
+        "</td>" +
         "<td>" + intervalCell + "</td>" +
         "<td>" +
           '<button class="remove-btn" data-entity="' + escapeHtml(r.sourceEntity) + '">' +
@@ -764,6 +822,7 @@ class VictoriaMetricsPanel extends HTMLElement {
           "<th>Entity</th>" +
           "<th>Friendly Name</th>" +
           "<th>Metric Name</th>" +
+          "<th>Last</th>" +
           "<th>Min Interval</th>" +
           "<th></th>" +
         "</tr></thead>" +

@@ -170,6 +170,9 @@ class ExportManager:
         self.batch_interval = batch_interval
         self._batch_timers: dict[int, CALLBACK_TYPE] = {}
         self._audit_log: deque[AuditLogEntry] = deque(maxlen=100)
+        # Last exported primary value per entity, kept apart from the audit
+        # log so it survives the ring buffer rolling over.
+        self._last_exports: dict[str, tuple[float | str | None, float]] = {}
 
     def _record_audit_entry(
         self,
@@ -182,9 +185,11 @@ class ExportManager:
         ec = self.entity_configs.get(entity_id)
         if ec is None:
             return
+        now = time.time()
+        self._last_exports[entity_id] = (value, now)
         self._audit_log.append(
             AuditLogEntry(
-                timestamp=time.time(),
+                timestamp=now,
                 entity_id=entity_id,
                 metric_name=ec.metric_name,
                 value=value,
@@ -198,6 +203,12 @@ class ExportManager:
         entries = list(self._audit_log)
         entries.reverse()
         return [asdict(e) for e in entries[:limit]]
+
+    def get_last_export(
+        self, entity_id: str
+    ) -> tuple[float | str | None, float] | None:
+        """Return (value, timestamp) of the last export for an entity, if any."""
+        return self._last_exports.get(entity_id)
 
     def _format_state_lines(
         self, entity_id: str, state: State, *, timestamp_ns: int | None = None
