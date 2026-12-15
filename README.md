@@ -1,7 +1,6 @@
 # Victoria Metrics Exporter for Home Assistant
 
 [![CI](https://github.com/tkhduracell/home-assistant-victoria-metrics-exporter/actions/workflows/ci.yml/badge.svg)](https://github.com/tkhduracell/home-assistant-victoria-metrics-exporter/actions/workflows/ci.yml)
-[![Marketplace](https://img.shields.io/badge/Home%20Assistant-Marketplace-41BDF5.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=tkhduracell&repository=home-assistant-victoria-metrics-exporter&category=integration)
 
 A [Home Assistant](https://www.home-assistant.io/) custom integration for [Victoria Metrics](https://victoriametrics.com/). Exports HA entity state to VM (InfluxDB line protocol) **and** reads VM series back as HA sensor entities.
 

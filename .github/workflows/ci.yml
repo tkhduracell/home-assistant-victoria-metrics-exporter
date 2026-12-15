@@ -36,6 +36,7 @@ jobs:
 
   ruff:
     name: Ruff
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout the repository
@@ -57,6 +58,7 @@ jobs:
 
   mypy:
     name: Mypy
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout the repository
@@ -72,3 +74,33 @@ jobs:
 
       - name: Run mypy
         run: mypy custom_components/victoria_metrics
+
+  version:
+    name: Version and changelog
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout the repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check version bump and changelog entry
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet "$BASE_SHA" HEAD -- custom_components/victoria_metrics; then
+            echo "Integration unchanged; no bump needed"
+            exit 0
+          fi
+          version="$(jq -r .version custom_components/victoria_metrics/manifest.json)"
+          released="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || echo 0.0.0)"
+          if [ "$(printf '%s\n%s\n' "$released" "$version" | sort -V | tail -1)" != "$version" ] || [ "$released" = "$version" ]; then
+            echo "::error::manifest version $version must be above the latest release $released"
+            exit 1
+          fi
+          if ! grep -q "^## $version " CHANGELOG.md; then
+            echo "::error::CHANGELOG.md has no '## $version - YYYY-MM-DD' section"
+            exit 1
+          fi

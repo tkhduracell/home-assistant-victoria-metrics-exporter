@@ -27,10 +27,7 @@ jobs:
 
       - name: Extract changelog section
         run: |
-          awk -v v="$GITHUB_REF_NAME" '
-            /^## \[/ { if (found) exit; if (index($0, "## [" v "]") == 1) { found = 1; next } }
-            found && !/^\[[^]]+\]: / { print }
-          ' CHANGELOG.md > notes.md
+          awk -v h="## $GITHUB_REF_NAME " '/^## / { f = index($0, h) == 1; next } f' CHANGELOG.md > notes.md
           if ! grep -q '[^[:space:]]' notes.md; then
             echo "::error::CHANGELOG.md has no section for $GITHUB_REF_NAME"
             exit 1
