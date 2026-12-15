@@ -174,8 +174,8 @@ Exports Home Assistant entity state changes to [Victoria Metrics](https://victor
 │   ├── sensor.py             # Sensor entities showing metric name per export
 │   ├── switch.py             # Switch entities toggling realtime/batch per export
 │   ├── manifest.json         # Integration metadata
-│   ├── strings.json          # UI strings (config flow + options flow)
-│   └── translations/en.json  # English translations
+│   ├── brand/                # icon.png (256) + icon@2x.png (512), rendered from icon.svg
+│   └── translations/en.json  # UI strings (no strings.json: custom integrations ship finished translations)
 ├── hacs.json                 # HACS metadata
 ├── pyproject.toml            # Ruff + MyPy configuration
 └── README.md
@@ -321,12 +321,18 @@ Users toggle modes per entity via the switch entity in the HA UI.
 
 ### CI/CD
 
-The GitHub Actions workflow (`.github/workflows/ci.yml`) runs:
+The GitHub Actions workflow (`.github/workflows/ci.yml`) runs on push, PR, nightly and manually:
 
 1. **Hassfest** — Validates `manifest.json` against HA schema
-2. **HACS validation** — Checks HACS repository requirements
+2. **HACS validation** — Checks Marketplace catalog requirements (no `ignore`: the catalog rejects ignored checks)
 3. **Ruff** — Linting with `ALL` rules enabled (Python 3.12, Google docstring convention)
 4. **MyPy** — Strict type checking (Python 3.12)
+
+`.github/workflows/release.yml` publishes a GitHub release when a version tag (e.g. `1.2.0`, no `v`) is pushed, after checking the tag equals `manifest.json`'s `version`.
+
+### Home Assistant Marketplace
+
+HACS became the built-in Marketplace in HA 2026.11 (Settings > Marketplace). Catalog requirements: hassfest + HACS action passing without `ignore`, a published GitHub release whose tag matches `manifest.json` `version`, `brand/icon.png`, repo description/topics/issues. Manifest carries `categories` (`computers_network.monitoring`) and `connectivity` (`network`), which the catalog uses for filtering. To release: bump `version` in `manifest.json`, merge, then push tag `<version>` (no `v`, so it equals the manifest version exactly). Docs: https://contributors.home-assistant.io/marketplace/
 
 ---
 

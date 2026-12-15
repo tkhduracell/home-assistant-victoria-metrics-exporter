@@ -1,7 +1,7 @@
 # Victoria Metrics Exporter for Home Assistant
 
 [![CI](https://github.com/tkhduracell/home-assistant-victoria-metrics-exporter/actions/workflows/ci.yml/badge.svg)](https://github.com/tkhduracell/home-assistant-victoria-metrics-exporter/actions/workflows/ci.yml)
-[![HACS](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz/)
+[![Marketplace](https://img.shields.io/badge/Home%20Assistant-Marketplace-41BDF5.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=tkhduracell&repository=home-assistant-victoria-metrics-exporter&category=integration)
 
 A [Home Assistant](https://www.home-assistant.io/) custom integration for [Victoria Metrics](https://victoriametrics.com/). Exports HA entity state to VM (InfluxDB line protocol) **and** reads VM series back as HA sensor entities.
 
@@ -17,11 +17,15 @@ A [Home Assistant](https://www.home-assistant.io/) custom integration for [Victo
 
 ## Installation
 
-### HACS (recommended)
+### Home Assistant Marketplace (recommended)
 
-1. Add this repository as a custom repository in HACS
-2. Search for "Victoria Metrics Exporter" and install
-3. Restart Home Assistant
+[![Open in the Marketplace](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=tkhduracell&repository=home-assistant-victoria-metrics-exporter&category=integration)
+
+1. Open **Settings > Marketplace**, search for "Victoria Metrics Exporter" and install it (until it is in the catalog, use **Add from link** with this repository URL first)
+2. Restart Home Assistant if the Marketplace asks for it
+3. Add the integration:
+
+[![Add integration](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=victoria_metrics)
 
 ### Manual
 
