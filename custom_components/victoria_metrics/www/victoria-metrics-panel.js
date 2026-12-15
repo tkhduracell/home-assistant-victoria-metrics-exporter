@@ -194,6 +194,17 @@ const STYLES = `
     font-size: 13px;
     color: var(--primary-color);
   }
+  .last-value {
+    white-space: nowrap;
+  }
+  .last-value-time {
+    display: block;
+    font-size: 11px;
+    color: var(--secondary-text-color);
+  }
+  .last-value-none {
+    color: var(--secondary-text-color);
+  }
   .metric-name-wrapper {
     display: flex;
     align-items: center;
@@ -471,6 +482,16 @@ const STYLES = `
   }
 `;
 
+function formatTime(tsSeconds) {
+  return new Date(tsSeconds * 1000).toLocaleTimeString([], {
+    hour: "2-digit", minute: "2-digit", second: "2-digit",
+  });
+}
+
+function formatValue(value, unit) {
+  return String(value) + (unit ? " " + unit : "");
+}
+
 function escapeHtml(text) {
   const div = document.createElement("div");
   div.textContent = text;
@@ -493,6 +514,7 @@ class VictoriaMetricsPanel extends HTMLElement {
     this._searchQuery = "";
     this._configLoadPending = false;
     this._auditEntries = [];
+    this._lastExports = {};
     this._auditTimer = null;
   }
 
@@ -749,6 +771,9 @@ class VictoriaMetricsPanel extends HTMLElement {
             '</button>' +
           '</div>' +
         "</td>" +
+        '<td class="last-value" data-entity="' + escapeHtml(r.sourceEntity) + '">' +
+          this._lastCellHtml(r.sourceEntity) +
+        "</td>" +
         "<td>" + intervalCell + "</td>" +
         "<td>" +
           '<button class="remove-btn" data-entity="' + escapeHtml(r.sourceEntity) + '">' +
@@ -764,6 +789,7 @@ class VictoriaMetricsPanel extends HTMLElement {
           "<th>Entity</th>" +
           "<th>Friendly Name</th>" +
           "<th>Metric Name</th>" +
+          "<th>Last</th>" +
           "<th>Min Interval</th>" +
           "<th></th>" +
         "</tr></thead>" +
@@ -834,6 +860,35 @@ class VictoriaMetricsPanel extends HTMLElement {
         const entityId = link.getAttribute("data-entity");
         self._openMoreInfo(entityId);
       });
+    });
+  }
+
+  // The last exported value comes from the audit-log poll and is patched into
+  // the existing cells, so a refresh never discards an inline edit in progress.
+  _lastCellHtml(entityId) {
+    const last = this._lastExports[entityId];
+    if (!last) {
+      return '<span class="last-value-none" title="Not exported since Home Assistant started">—</span>';
+    }
+    const state = this._hass && this._hass.states[entityId];
+    const unit = state && typeof last.value === "number"
+      ? state.attributes.unit_of_measurement || ""
+      : "";
+    const valueText = last.value === null ? "—" : formatValue(last.value, unit);
+    return (
+      escapeHtml(valueText) +
+      '<span class="last-value-time" title="' +
+        escapeHtml(new Date(last.timestamp * 1000).toLocaleString()) + '">' +
+        escapeHtml(formatTime(last.timestamp)) +
+      "</span>"
+    );
+  }
+
+  _updateLastCells() {
+    if (!this._cardEl) return;
+    const self = this;
+    this._cardEl.querySelectorAll("td.last-value").forEach(function (td) {
+      td.innerHTML = self._lastCellHtml(td.getAttribute("data-entity"));
     });
   }
 
@@ -1038,7 +1093,9 @@ class VictoriaMetricsPanel extends HTMLElement {
         limit: 50,
       });
       this._auditEntries = result.entries || [];
+      this._lastExports = result.last_exports || {};
       this._renderAuditLog();
+      this._updateLastCells();
     } catch (_err) {
       // Audit log is non-critical
     }
@@ -1064,8 +1121,7 @@ class VictoriaMetricsPanel extends HTMLElement {
     var html = "";
     for (var i = 0; i < entries.length; i++) {
       var e = entries[i];
-      var d = new Date(e.timestamp * 1000);
-      var timeStr = d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      var timeStr = formatTime(e.timestamp);
       var valueStr = e.value === null ? "skipped" : String(e.value);
       var linesInfo = e.lines_count > 1 ? " (" + e.lines_count + " lines)" : "";
 
@@ -1122,7 +1178,7 @@ class VictoriaMetricsPanel extends HTMLElement {
     let html = "";
     for (const m of matches) {
       const displayName = this._formatDisplayName(m.entityId);
-      const valueText = m.stateValue + (m.unit ? " " + m.unit : "");
+      const valueText = formatValue(m.stateValue, m.unit);
       html +=
         '<div class="dropdown-item" data-entity="' + escapeHtml(m.entityId) + '">' +
           '<div class="dropdown-item-header">' +

@@ -274,7 +274,10 @@ def handle_get_audit_log(
 
     manager: ExportManager = entry_data["manager"]
     entries = manager.get_audit_log(limit=msg.get("limit", 50))
-    connection.send_result(msg["id"], {"entries": entries})
+    connection.send_result(
+        msg["id"],
+        {"entries": entries, "last_exports": manager.get_last_exports()},
+    )
 
 
 @websocket_api.websocket_command(

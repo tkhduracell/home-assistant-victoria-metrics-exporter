@@ -170,6 +170,9 @@ class ExportManager:
         self.batch_interval = batch_interval
         self._batch_timers: dict[int, CALLBACK_TYPE] = {}
         self._audit_log: deque[AuditLogEntry] = deque(maxlen=100)
+        # Last exported primary value per entity, kept apart from the audit
+        # log so it survives the ring buffer rolling over.
+        self._last_exports: dict[str, AuditLogEntry] = {}
 
     def _record_audit_entry(
         self,
@@ -177,27 +180,34 @@ class ExportManager:
         value: float | str | None,
         mode: str,
         lines_count: int,
-    ) -> None:
-        """Record an export event in the audit log."""
+    ) -> AuditLogEntry | None:
+        """Record an export event in the audit log and return the entry."""
         ec = self.entity_configs.get(entity_id)
         if ec is None:
-            return
-        self._audit_log.append(
-            AuditLogEntry(
-                timestamp=time.time(),
-                entity_id=entity_id,
-                metric_name=ec.metric_name,
-                value=value,
-                mode=mode,
-                lines_count=lines_count,
-            )
+            return None
+        entry = AuditLogEntry(
+            timestamp=time.time(),
+            entity_id=entity_id,
+            metric_name=ec.metric_name,
+            value=value,
+            mode=mode,
+            lines_count=lines_count,
         )
+        self._audit_log.append(entry)
+        return entry
 
     def get_audit_log(self, limit: int = 50) -> list[dict[str, Any]]:
         """Return recent audit log entries as dicts, newest first."""
         entries = list(self._audit_log)
         entries.reverse()
         return [asdict(e) for e in entries[:limit]]
+
+    def get_last_exports(self) -> dict[str, dict[str, Any]]:
+        """Return the last export per entity as {entity_id: {value, timestamp}}."""
+        return {
+            eid: {"value": e.value, "timestamp": e.timestamp}
+            for eid, e in self._last_exports.items()
+        }
 
     def _format_state_lines(
         self, entity_id: str, state: State, *, timestamp_ns: int | None = None
@@ -270,6 +280,7 @@ class ExportManager:
             }
             now_ns = int(time.time() * 1e9)
             lines: list[str] = []
+            recorded: list[AuditLogEntry] = []
             for eid in entity_ids:
                 state = self.hass.states.get(eid)
                 if state is None:
@@ -277,10 +288,16 @@ class ExportManager:
                 entity_lines = self._format_state_lines(eid, state, timestamp_ns=now_ns)
                 if entity_lines:
                     value = _process_state(state.state)
-                    self._record_audit_entry(eid, value, "batch", len(entity_lines))
+                    entry = self._record_audit_entry(
+                        eid, value, "batch", len(entity_lines)
+                    )
+                    if entry is not None:
+                        recorded.append(entry)
                 lines.extend(entity_lines)
-            if lines:
-                await self.writer.write_batch(lines)
+            # Only count values as exported once Victoria Metrics accepted them.
+            if lines and await self.writer.write_batch(lines):
+                for entry in recorded:
+                    self._last_exports[entry.entity_id] = entry
 
         return _flush
 
