@@ -4,6 +4,13 @@ All notable changes to this integration. The format follows [Keep a Changelog](h
 
 ## Unreleased
 
+## 1.1.1 - 2026-12-23
+
+### Security
+- Changing which entities are exported and their settings (`save_entities`, `update_entity_settings`, `add_entity`, `remove_entity`) now requires an admin user. The export button in the entity dialog is shown to admins only.
+- The exports panel escapes quotes in values it renders, so a crafted metric name or entity setting can no longer inject script into the panel.
+- Text states are escaped before being written to Victoria Metrics, so a state containing quotes or line breaks can no longer add extra series. Line breaks in tags and metric names are replaced with spaces.
+
 ## 1.1.0 - 2026-12-16
 
 ### Added

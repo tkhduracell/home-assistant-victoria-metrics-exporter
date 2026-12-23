@@ -492,10 +492,14 @@ function formatValue(value, unit) {
   return String(value) + (unit ? " " + unit : "");
 }
 
+// Escapes text for HTML element content and quoted attribute values.
 function escapeHtml(text) {
-  const div = document.createElement("div");
-  div.textContent = text;
-  return div.innerHTML;
+  return String(text ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
 }
 
 class VictoriaMetricsPanel extends HTMLElement {

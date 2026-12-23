@@ -161,6 +161,7 @@ def handle_get_config(
         vol.Required("entities"): [str],
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def handle_save_entities(
     hass: HomeAssistant,
@@ -193,6 +194,7 @@ async def handle_save_entities(
         vol.Optional("metric_name"): vol.Any(str, None),
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def handle_update_entity_settings(
     hass: HomeAssistant,
@@ -286,6 +288,7 @@ def handle_get_audit_log(
         vol.Required("entity_id"): str,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def handle_add_entity(
     hass: HomeAssistant,
@@ -321,6 +324,7 @@ async def handle_add_entity(
         vol.Required("entity_id"): str,
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def handle_remove_entity(
     hass: HomeAssistant,
