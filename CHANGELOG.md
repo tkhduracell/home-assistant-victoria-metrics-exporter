@@ -15,6 +15,7 @@ All notable changes to this integration. The format follows [Keep a Changelog](h
 
 ### Added
 - Source sensors: Home Assistant sensors backed by a Victoria Metrics PromQL/MetricsQL query (#31).
+- Exports panel shows the last exported value per entity (#33).
 - Home Assistant Marketplace catalog metadata: `categories` and `connectivity` in the manifest (#34).
 
 ### Changed
