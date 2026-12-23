@@ -13,10 +13,16 @@ MAX_RETRIES = 3
 RETRY_BACKOFF_BASE = 1  # seconds
 
 
+def _strip_newlines(value: str) -> str:
+    """Replace line breaks, which end a line-protocol record and can't be escaped."""
+    return value.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+
+
 def _escape_tag_value(value: str) -> str:
-    """Escape special characters in InfluxDB line protocol tag values."""
+    """Escape special characters in InfluxDB line protocol tag keys and values."""
     return (
-        value.replace("\\", "\\\\")
+        _strip_newlines(value)
+        .replace("\\", "\\\\")
         .replace(" ", "\\ ")
         .replace(",", "\\,")
         .replace("=", "\\=")
@@ -25,7 +31,17 @@ def _escape_tag_value(value: str) -> str:
 
 def _escape_measurement(name: str) -> str:
     """Escape special characters in measurement name."""
-    return name.replace(" ", "\\ ").replace(",", "\\,")
+    return (
+        _strip_newlines(name)
+        .replace("\\", "\\\\")
+        .replace(" ", "\\ ")
+        .replace(",", "\\,")
+    )
+
+
+def _escape_field_string(value: str) -> str:
+    """Escape a string field value (written inside double quotes)."""
+    return _strip_newlines(value).replace("\\", "\\\\").replace('"', '\\"')
 
 
 class VictoriaMetricsWriter:
@@ -99,7 +115,7 @@ class VictoriaMetricsWriter:
         tag_str = "," + ",".join(tag_parts) if tag_parts else ""
 
         if isinstance(value, str):
-            field_str = f'state_text="{value}"'
+            field_str = f'state_text="{_escape_field_string(value)}"'
         else:
             field_str = f"value={value}"
 

@@ -206,6 +206,10 @@
     // Skip the integration's own entities
     if (entityId.indexOf(DOMAIN) !== -1) return;
 
+    // Adding/removing exports is admin-only on the backend
+    var hass = getHass();
+    if (!hass || !hass.user || !hass.user.is_admin) return;
+
     var tracked = await getTrackedEntities();
     // If integration is not configured at all, don't show button
     if (tracked === null) return;
