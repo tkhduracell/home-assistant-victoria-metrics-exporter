@@ -15,7 +15,7 @@ RETRY_BACKOFF_BASE = 1  # seconds
 
 def _strip_newlines(value: str) -> str:
     """Replace line breaks, which end a line-protocol record and can't be escaped."""
-    return value.replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+    return " ".join(value.splitlines())
 
 
 def _escape_tag_value(value: str) -> str:
