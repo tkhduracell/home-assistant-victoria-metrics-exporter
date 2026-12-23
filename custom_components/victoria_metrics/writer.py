@@ -31,7 +31,12 @@ def _escape_tag_value(value: str) -> str:
 
 def _escape_measurement(name: str) -> str:
     """Escape special characters in measurement name."""
-    return _strip_newlines(name).replace(" ", "\\ ").replace(",", "\\,")
+    return (
+        _strip_newlines(name)
+        .replace("\\", "\\\\")
+        .replace(" ", "\\ ")
+        .replace(",", "\\,")
+    )
 
 
 def _escape_field_string(value: str) -> str:

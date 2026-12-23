@@ -703,8 +703,14 @@ class VictoriaMetricsPanel extends HTMLElement {
     return rows;
   }
 
+  // Changing exports is admin-only on the backend; other users get a read-only view.
+  _isAdmin() {
+    return Boolean(this._hass && this._hass.user && this._hass.user.is_admin);
+  }
+
   _updateIfChanged() {
     if (!this._initialized || !this._hass) return;
+    this._addSection.style.display = this._isAdmin() ? "" : "none";
 
     const rows = this._getExportData();
     const dataJson = JSON.stringify(rows);
@@ -716,12 +722,13 @@ class VictoriaMetricsPanel extends HTMLElement {
   }
 
   _renderData(rows) {
+    const isAdmin = this._isAdmin();
     if (rows.length === 0) {
       this._countEl.textContent = "";
       this._cardEl.innerHTML =
         '<div class="empty-state">' +
           "<p>No entities are configured for export.</p>" +
-          "<p>Use the search box above to add entities.</p>" +
+          (isAdmin ? "<p>Use the search box above to add entities.</p>" : "") +
         "</div>";
       return;
     }
@@ -737,7 +744,7 @@ class VictoriaMetricsPanel extends HTMLElement {
       const presetActive = function (v) {
         return r.batchInterval === v ? ' active' : '';
       };
-      const intervalCell =
+      const intervalCell = !isAdmin ? escapeHtml(r.batchInterval) + "s" :
         '<div class="interval-wrapper">' +
           '<input type="number" class="batch-interval-input"' +
             ' value="' + r.batchInterval + '"' +
@@ -766,13 +773,13 @@ class VictoriaMetricsPanel extends HTMLElement {
             '<span class="metric-name-text' + (r.metricNameOverride ? ' is-override' : '') + '">' +
               escapeHtml(r.metricName) +
             '</span>' +
-            '<button class="metric-name-edit-btn"' +
+            (!isAdmin ? "" : '<button class="metric-name-edit-btn"' +
               ' data-entity="' + escapeHtml(r.sourceEntity) + '"' +
               ' data-current-override="' + escapeHtml(r.metricNameOverride) + '"' +
               ' data-auto-name="' + escapeHtml(autoMetricName) + '"' +
               ' title="' + (r.metricNameOverride ? 'Edit custom metric name' : 'Set custom metric name') + '">' +
               '<svg viewBox="0 0 24 24"><path d="M20.71,7.04C21.1,6.65 21.1,6 20.71,5.63L18.37,3.29C18,2.9 17.35,2.9 16.96,3.29L15.12,5.12L18.87,8.87M3,17.25V21H6.75L17.81,9.93L14.06,6.18L3,17.25Z"/></svg>' +
-            '</button>' +
+            '</button>') +
           '</div>' +
         "</td>" +
         '<td class="last-value" data-entity="' + escapeHtml(r.sourceEntity) + '">' +
@@ -780,9 +787,9 @@ class VictoriaMetricsPanel extends HTMLElement {
         "</td>" +
         "<td>" + intervalCell + "</td>" +
         "<td>" +
-          '<button class="remove-btn" data-entity="' + escapeHtml(r.sourceEntity) + '">' +
+          (!isAdmin ? "" : '<button class="remove-btn" data-entity="' + escapeHtml(r.sourceEntity) + '">' +
             "Remove" +
-          "</button>" +
+          "</button>") +
         "</td>" +
         "</tr>";
     }
